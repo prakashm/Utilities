@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checking Balance &amp; Bill Cashflow Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="unlockScreen" class="unlock-screen hidden">
+    <form id="unlockForm" class="card unlock-card">
+      <div class="unlock-icon" aria-hidden="true">🔒</div>
+      <h2>Vault Locked</h2>
+      <p class="section-sub">Your financial ledger is encrypted at rest. Enter your master password to decrypt and open the dashboard.</p>
+      <div class="form-field">
+        <label for="unlockPasswordInput">Master Password</label>
+        <input id="unlockPasswordInput" type="password" required autocomplete="current-password" placeholder="Enter master password" />
+      </div>
+      <div id="unlockError" class="form-error hidden" role="alert"></div>
+      <button id="unlockSubmitBtn" type="submit" class="btn btn-primary full-width">Decrypt &amp; Unlock</button>
+      <p class="security-note">Protected with one-time random 256-bit data keys, unique scrypt salts, and AES-256-GCM on every save.</p>
+    </form>
+  </div>
+
+  <div id="appShell" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 10h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/>
+            <path d="M7 14h4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1>Checking Balance Planner</h1>
+            <button id="accountNameBtn" class="account-pill" type="button" title="Rename checking account">
+              <span id="accountNameLabel">Primary Checking</span>
+            </button>
+            <span id="saveStatus" class="save-status" aria-live="polite">Saved</span>
+          </div>
+          <p class="brand-subtitle">Track due dates, credit card statements, utilities, HOA &amp; home payments to keep checking funded.</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="horizon-group" role="group" aria-label="Projection horizon">
+          <button type="button" class="horizon-btn" data-horizon="rest_of_month">Rest of Month</button>
+          <button type="button" class="horizon-btn" data-horizon="next_14">14 Days</button>
+          <button type="button" class="horizon-btn active" data-horizon="next_30">30 Days</button>
+          <button type="button" class="horizon-btn" data-horizon="next_60">60 Days</button>
+          <button type="button" class="horizon-btn" data-horizon="full_month">Full Month</button>
+        </div>
+
+        <button id="addItemBtn" class="btn btn-primary" type="button">+ Add Bill / Deposit</button>
+        <button id="vaultSecurityBtn" class="btn btn-ghost" type="button" title="Manage ledger encryption">🔓 Encrypt Data</button>
+        <button id="lockVaultBtn" class="btn btn-ghost hidden" type="button" title="Lock vault and clear session key">Lock</button>
+        <button id="exportBtn" class="btn btn-ghost" type="button" title="Export backup">Export</button>
+        <label class="btn btn-ghost file-btn" title="Import JSON backup">
+          Import
+          <input id="importInput" type="file" accept="application/json" hidden />
+        </label>
+        <button id="themeToggleBtn" class="btn btn-ghost icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+      </div>
+    </header>
+
+    <div id="demoBanner" class="demo-banner hidden">
+      <div>
+        <strong>Sample Schedule Loaded:</strong> Includes credit cards due on the 11th ($1,000) &amp; 15th ($2,000), home mortgage, HOA, utilities, and paychecks. Edit any amount inline or clear to start fresh.
+      </div>
+      <div class="demo-banner-actions">
+        <button id="dismissDemoBtn" class="btn btn-sm btn-ghost" type="button">Keep &amp; Customize</button>
+        <button id="clearDemoBtn" class="btn btn-sm btn-danger-outline" type="button">Clear Demo Data</button>
+      </div>
+    </div>
+
+    <section class="card month-planner-card">
+      <div class="month-planner-top">
+        <div class="month-nav-group">
+          <span class="eyebrow">Selected Month Plan</span>
+          <div class="month-nav-controls">
+            <button id="prevMonthPlanBtn" class="btn btn-sm btn-ghost" type="button" title="Previous month">◀</button>
+            <input id="monthPickerInput" type="month" aria-label="Select month to review and edit" />
+            <button id="nextMonthPlanBtn" class="btn btn-sm btn-ghost" type="button" title="Next month">▶</button>
+            <button id="currentMonthPlanBtn" class="btn btn-sm btn-ghost" type="button">This Month</button>
+          </div>
+        </div>
+        <div class="month-actions-right">
+          <span id="monthSnapshotTag" class="muted-tag">Live current month</span>
+          <button id="copyPrevMonthBtn" class="btn btn-sm btn-ghost" type="button" title="Copy custom amounts from the previous month into this month">Copy Prev Month</button>
+          <button id="saveMonthPlanBtn" class="btn btn-sm btn-primary" type="button" title="Save starting balance, buffer, and edits for this month">Save Month Plan</button>
+        </div>
+      </div>
+      <div id="monthlyCardsStrip" class="monthly-cards-strip"></div>
+    </section>
+
+    <section class="hero-grid">
+      <div class="card balance-control-card">
+        <div class="card-header-tight">
+          <span id="balanceCardEyebrow" class="eyebrow">Current Checking Account</span>
+          <div class="balance-header-tags">
+            <button id="useCarryoverBtn" class="btn btn-sm btn-ghost hidden" type="button" title="Reset starting balance to projected carryover from prior month">Use Carryover</button>
+            <span id="windowRangeLabel" class="muted-tag"></span>
+          </div>
+        </div>
+
+        <div class="balance-inputs-row">
+          <div class="currency-field-group">
+            <label id="checkingBalanceLabel" for="checkingBalanceInput">Current Available Balance</label>
+            <div class="currency-input-wrap large">
+              <span class="currency-prefix">$</span>
+              <input id="checkingBalanceInput" type="number" step="0.01" min="-9999999" inputmode="decimal" />
+            </div>
+          </div>
+
+          <div class="currency-field-group">
+            <label for="safetyBufferInput">Target Safety Cushion</label>
+            <div class="currency-input-wrap">
+              <span class="currency-prefix">$</span>
+              <input id="safetyBufferInput" type="number" step="50" min="0" inputmode="decimal" />
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-adjust-row">
+          <span class="muted-label">Quick adjust:</span>
+          <button type="button" class="chip-btn" data-adjust="-500">-$500</button>
+          <button type="button" class="chip-btn" data-adjust="-100">-$100</button>
+          <button type="button" class="chip-btn" data-adjust="100">+$100</button>
+          <button type="button" class="chip-btn" data-adjust="500">+$500</button>
+          <button type="button" class="chip-btn" data-adjust="1000">+$1,000</button>
+        </div>
+      </div>
+
+      <div id="verdictCard" class="card verdict-card">
+        <div class="verdict-top">
+          <div>
+            <span class="eyebrow">Required Checking Fund</span>
+            <div id="verdictHeadline" class="verdict-headline">$0.00</div>
+          </div>
+          <span id="verdictBadge" class="status-badge">Checking</span>
+        </div>
+        <p id="verdictDetail" class="verdict-detail"></p>
+        <div class="verdict-breakdown">
+          <div class="mini-stat">
+            <span class="mini-label">Unpaid Bills (Window)</span>
+            <strong id="miniUnpaidBills">$0.00</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">Safety Cushion</span>
+            <strong id="miniBuffer">$0.00</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">Bills-Only Cushion Left</span>
+            <strong id="miniSurplus">$0.00</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <article class="card kpi-card">
+        <span class="kpi-label">Remaining Bills Due</span>
+        <strong id="kpiUnpaid" class="kpi-value">$0.00</strong>
+        <span id="kpiUnpaidSub" class="kpi-sub">0 unpaid bills in window</span>
+      </article>
+
+      <article class="card kpi-card">
+        <span class="kpi-label">Paid This Window</span>
+        <strong id="kpiPaid" class="kpi-value positive">$0.00</strong>
+        <div class="progress-track"><div id="kpiPaidBar" class="progress-fill"></div></div>
+      </article>
+
+      <article class="card kpi-card">
+        <span class="kpi-label">Scheduled Deposits</span>
+        <strong id="kpiIncome" class="kpi-value positive">$0.00</strong>
+        <span id="kpiIncomeSub" class="kpi-sub">Expected inflows in window</span>
+      </article>
+
+      <article class="card kpi-card">
+        <span class="kpi-label">Lowest Projected Balance</span>
+        <strong id="kpiLowest" class="kpi-value">$0.00</strong>
+        <span id="kpiLowestSub" class="kpi-sub">With scheduled deposits</span>
+      </article>
+    </section>
+
+    <section class="analytics-grid">
+      <article class="card chart-card">
+        <div class="section-header">
+          <div>
+            <h2>Daily Running Balance Projection</h2>
+            <p class="section-sub">See exact dips around major credit card, mortgage, and utility due dates.</p>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="swatch swatch-income"></i>With Deposits</span>
+            <span class="legend-item"><i class="swatch swatch-bills"></i>Bills Only</span>
+            <span class="legend-item"><i class="swatch swatch-buffer"></i>Safety Buffer</span>
+          </div>
+        </div>
+        <div class="chart-container" id="chartContainer">
+          <svg id="balanceChart" viewBox="0 0 820 280" preserveAspectRatio="none" role="img" aria-label="Projected checking balance chart"></svg>
+          <div id="chartTooltip" class="chart-tooltip hidden"></div>
+        </div>
+      </article>
+
+      <article class="card category-card">
+        <div class="section-header">
+          <div>
+            <h2>Obligations by Category</h2>
+            <p class="section-sub">Unpaid in window vs. monthly baseline (<span id="monthlyBaselineLabel">$0</span>/mo)</p>
+          </div>
+        </div>
+        <div id="categoryBreakdownList" class="category-list"></div>
+      </article>
+    </section>
+
+    <section class="card workspace-card">
+      <div class="workspace-toolbar">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="schedule" role="tab" aria-selected="true">Upcoming Due Dates</button>
+          <button type="button" class="tab-btn" data-tab="calendar" role="tab" aria-selected="false">Monthly Calendar</button>
+          <button type="button" class="tab-btn" data-tab="rules" role="tab" aria-selected="false">All Recurring Rules</button>
+        </div>
+
+        <div class="toolbar-controls">
+          <label class="toggle-inline" title="When marking a bill paid or deposit received, automatically update your checking balance">
+            <input id="autoAdjustBalanceToggle" type="checkbox" checked />
+            <span>Adjust checking balance on Paid</span>
+          </label>
+          <button id="resetCyclePaidBtn" class="btn btn-sm btn-ghost" type="button" title="Clear Paid checkmarks in this window">Reset Paid Flags</button>
+        </div>
+      </div>
+
+      <!-- TAB: UPCOMING SCHEDULE -->
+      <div id="tab-schedule" class="tab-panel active">
+        <div class="filter-bar">
+          <div class="filter-pills" id="typeFilterPills">
+            <button type="button" class="filter-pill active" data-type-filter="all">All</button>
+            <button type="button" class="filter-pill" data-type-filter="expense">Bills Only</button>
+            <button type="button" class="filter-pill" data-type-filter="unpaid">Unpaid Bills</button>
+            <button type="button" class="filter-pill" data-type-filter="income">Deposits</button>
+          </div>
+
+          <div class="filter-right">
+            <select id="categoryFilterSelect" aria-label="Filter by category">
+              <option value="all">All Categories</option>
+            </select>
+            <input id="searchInput" type="search" placeholder="Search bills (e.g. credit, HOA, electric)..." aria-label="Search bills" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Due Date</th>
+                <th>Bill / Deposit</th>
+                <th>Category</th>
+                <th class="num-col">Amount (Inline Edit)</th>
+                <th class="num-col">Bal. After (w/ Deposits)</th>
+                <th class="num-col">Bal. After (Bills Only)</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="scheduleTableBody"></tbody>
+          </table>
+          <div id="scheduleEmptyState" class="empty-state hidden">
+            No bills or deposits match your current filters in this window.
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: MONTHLY CALENDAR -->
+      <div id="tab-calendar" class="tab-panel">
+        <div class="calendar-header">
+          <button id="calPrevMonthBtn" class="btn btn-sm btn-ghost" type="button">← Prev</button>
+          <h3 id="calendarMonthLabel">Month Year</h3>
+          <div class="calendar-header-right">
+            <button id="calTodayBtn" class="btn btn-sm btn-ghost" type="button">Current Month</button>
+            <button id="calNextMonthBtn" class="btn btn-sm btn-ghost" type="button">Next →</button>
+          </div>
+        </div>
+        <div class="calendar-weekdays">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid"></div>
+      </div>
+
+      <!-- TAB: RECURRING RULES -->
+      <div id="tab-rules" class="tab-panel">
+        <div class="rules-header-bar">
+          <p class="section-sub">Manage all recurring templates &amp; one-time scheduled items. Inactive rules are excluded from projections.</p>
+          <div class="rules-actions">
+            <button id="restoreDemoBtn" class="btn btn-sm btn-ghost" type="button">Load Sample Data</button>
+            <button id="addRuleFromTabBtn" class="btn btn-sm btn-primary" type="button">+ New Rule</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Active</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Category</th>
+                <th>Cadence &amp; Due Day</th>
+                <th class="num-col">Amount</th>
+                <th>Autopay</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rulesTableBody"></tbody>
+          </table>
+          <div id="rulesEmptyState" class="empty-state hidden">
+            No bills or deposits configured yet. Click "+ Add Bill / Deposit" to add your first item.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ADD / EDIT ITEM MODAL -->
+  <dialog id="itemModal" class="modal">
+    <form id="itemForm" class="modal-card" method="dialog">
+      <div class="modal-header">
+        <h2 id="modalTitle">Add Bill or Deposit</h2>
+        <button id="closeModalBtn" type="button" class="btn btn-ghost icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="quick-templates" id="quickTemplates">
+        <span class="muted-label">Quick fill:</span>
+        <button type="button" class="chip-btn" data-template="credit_card">Credit Card</button>
+        <button type="button" class="chip-btn" data-template="home">Home / Mortgage</button>
+        <button type="button" class="chip-btn" data-template="hoa">HOA Dues</button>
+        <button type="button" class="chip-btn" data-template="utilities">Utility</button>
+        <button type="button" class="chip-btn" data-template="income">Paycheck</button>
+      </div>
+
+      <input type="hidden" id="itemIdField" />
+      <input type="hidden" id="itemEditMonthField" />
+
+      <div id="editScopeBar" class="edit-scope-bar hidden">
+        <span class="muted-label">Apply changes to:</span>
+        <div class="scope-pills">
+          <button type="button" class="scope-pill active" data-edit-scope="month" id="scopeMonthBtn">This month only</button>
+          <button type="button" class="scope-pill" data-edit-scope="default" id="scopeDefaultBtn">All months (default)</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="itemTypeField">Type</label>
+          <select id="itemTypeField" required>
+            <option value="expense">Expense / Bill (Outflow)</option>
+            <option value="income">Income / Transfer In (Inflow)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="itemCategoryField">Category</label>
+          <select id="itemCategoryField" required></select>
+        </div>
+
+        <div class="form-field span-2">
+          <label for="itemNameField">Name</label>
+          <input id="itemNameField" type="text" required maxlength="120" placeholder="e.g. Credit Card (Due 11th)" />
+        </div>
+
+        <div class="form-field">
+          <label for="itemAmountField">Amount ($)</label>
+          <input id="itemAmountField" type="number" required min="0" step="0.01" placeholder="1000.00" />
+        </div>
+
+        <div class="form-field">
+          <label for="itemFrequencyField">Frequency</label>
+          <select id="itemFrequencyField" required>
+            <option value="monthly">Monthly</option>
+            <option value="biweekly">Every 2 Weeks (Bi-weekly)</option>
+            <option value="weekly">Weekly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="annual">Annual</option>
+            <option value="one_time">One-Time</option>
+          </select>
+        </div>
+
+        <div class="form-field" id="dueDayGroup">
+          <label for="itemDueDayField">Day of Month (1–31)</label>
+          <input id="itemDueDayField" type="number" min="1" max="31" value="11" />
+        </div>
+
+        <div class="form-field" id="anchorDateGroup">
+          <label for="itemAnchorDateField" id="anchorDateLabel">Start / Anchor Date</label>
+          <input id="itemAnchorDateField" type="date" />
+        </div>
+
+        <div class="form-field span-2">
+          <label for="itemNotesField">Notes (optional)</label>
+          <input id="itemNotesField" type="text" maxlength="400" placeholder="e.g. Statement closes on 18th, autopay from Primary Checking" />
+        </div>
+
+        <div class="form-field checkbox-row span-2">
+          <label class="toggle-inline">
+            <input id="itemAutopayField" type="checkbox" checked />
+            <span>Autopay enabled</span>
+          </label>
+          <label class="toggle-inline" id="itemActiveWrap">
+            <input id="itemActiveField" type="checkbox" checked />
+            <span>Active in projections</span>
+          </label>
+          <label class="toggle-inline hidden" id="itemSkipMonthWrap">
+            <input id="itemSkipMonthField" type="checkbox" />
+            <span>Skip / pause for this month only</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="deleteItemModalBtn" type="button" class="btn btn-danger-outline hidden">Delete</button>
+        <div class="modal-footer-right">
+          <button id="cancelModalBtn" type="button" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Item</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ENCRYPTION / SECURITY MODAL -->
+  <dialog id="securityModal" class="modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="securityModalTitle">Data Encryption &amp; Master Password</h2>
+        <button id="closeSecurityModalBtn" type="button" class="btn btn-ghost icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div id="securityStatusBox" class="security-status-box"></div>
+
+      <form id="enableEncryptionForm" class="security-form">
+        <div class="form-field hidden" id="currentPassGroup">
+          <label for="secCurrentPasswordInput">Current Master Password</label>
+          <input id="secCurrentPasswordInput" type="password" autocomplete="current-password" placeholder="Enter current master password" />
+        </div>
+
+        <div class="form-field">
+          <label for="secNewPasswordInput" id="newPassLabel">New Master Password (min 8 characters)</label>
+          <input id="secNewPasswordInput" type="password" required minlength="8" autocomplete="new-password" placeholder="Create a strong master password" />
+        </div>
+
+        <div class="form-field">
+          <label for="secConfirmPasswordInput">Confirm Master Password</label>
+          <input id="secConfirmPasswordInput" type="password" required minlength="8" autocomplete="new-password" placeholder="Re-enter master password" />
+        </div>
+
+        <div id="securityFormError" class="form-error hidden" role="alert"></div>
+
+        <p class="security-note">
+          Each save generates a fresh one-time random salt, a fresh one-time 256-bit data encryption key, and fresh AES-256-GCM IVs. The master password is never saved to disk — if lost, encrypted data cannot be recovered.
+        </p>
+
+        <div class="modal-footer">
+          <button id="exportEncryptedBtn" type="button" class="btn btn-ghost hidden">Export Encrypted File</button>
+          <div class="modal-footer-right">
+            <button id="cancelSecurityModalBtn" type="button" class="btn btn-ghost">Cancel</button>
+            <button id="submitEncryptionBtn" type="submit" class="btn btn-primary">Enable Encryption</button>
+          </div>
+        </div>
+      </form>
+
+      <div id="disableEncryptionSection" class="disable-encryption-box hidden">
+        <hr class="modal-divider" />
+        <h3>Remove Encryption (Store Plaintext)</h3>
+        <form id="disableEncryptionForm" class="disable-encryption-row">
+          <input id="secDisablePasswordInput" type="password" required placeholder="Confirm master password to decrypt" />
+          <button type="submit" class="btn btn-danger-outline">Disable Encryption</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+services:
+  bank-balance-dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bank-balance-dashboard
+    ports:
+      - "4173:4173"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "4173"
+      DATA_FILE: "/app/data/ledger.json"
+      DEMO_LEDGER_FILE: "/app/seed/ledger.json.demo"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

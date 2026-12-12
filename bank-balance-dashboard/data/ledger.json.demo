@@ -1,0 +1,231 @@
+{
+  "accountName": "Primary Checking",
+  "checkingBalance": 5400,
+  "safetyBuffer": 1000,
+  "isDemoData": true,
+  "updatedAt": "2026-12-04T11:30:00.000Z",
+  "monthlySnapshots": {
+    "2026-12": {
+      "checkingBalance": 5400,
+      "safetyBuffer": 1000,
+      "updatedAt": "2026-12-04T11:30:00.000Z"
+    },
+    "2027-01": {
+      "checkingBalance": 6150,
+      "safetyBuffer": 1000,
+      "updatedAt": "2026-12-04T11:30:00.000Z"
+    }
+  },
+  "items": [
+    {
+      "id": "home-mortgage",
+      "name": "Home Mortgage Payment",
+      "type": "expense",
+      "category": "home",
+      "amount": 2150,
+      "frequency": "monthly",
+      "dueDay": 1,
+      "autopay": true,
+      "active": true,
+      "notes": "Primary residence monthly mortgage",
+      "paidOccurrences": [
+        "2026-12-01"
+      ]
+    },
+    {
+      "id": "hoa-dues",
+      "name": "HOA Monthly Dues",
+      "type": "expense",
+      "category": "hoa",
+      "amount": 185,
+      "frequency": "monthly",
+      "dueDay": 5,
+      "autopay": true,
+      "active": true,
+      "notes": "Community association fee",
+      "paidOccurrences": []
+    },
+    {
+      "id": "auto-loan",
+      "name": "Auto Loan Payment",
+      "type": "expense",
+      "category": "auto",
+      "amount": 420,
+      "frequency": "monthly",
+      "dueDay": 9,
+      "autopay": true,
+      "active": true,
+      "notes": "Monthly vehicle financing",
+      "paidOccurrences": []
+    },
+    {
+      "id": "cc-11th",
+      "name": "Credit Card (11th Due)",
+      "type": "expense",
+      "category": "credit_card",
+      "amount": 1000,
+      "frequency": "monthly",
+      "dueDay": 11,
+      "autopay": true,
+      "active": true,
+      "notes": "Statement balance — updated monthly",
+      "paidOccurrences": [],
+      "monthlyOverrides": {
+        "2027-01": {
+          "amount": 1350,
+          "notes": "Higher December holiday spending statement"
+        },
+        "2027-02": {
+          "amount": 890,
+          "notes": "Lower winter statement"
+        }
+      }
+    },
+    {
+      "id": "cc-15th",
+      "name": "Credit Card (15th Due)",
+      "type": "expense",
+      "category": "credit_card",
+      "amount": 2000,
+      "frequency": "monthly",
+      "dueDay": 15,
+      "autopay": true,
+      "active": true,
+      "notes": "Primary rewards card statement",
+      "paidOccurrences": [],
+      "monthlyOverrides": {
+        "2027-01": {
+          "amount": 2250,
+          "notes": "Travel & gift statement"
+        }
+      }
+    },
+    {
+      "id": "util-electric",
+      "name": "Electric & Gas Utility",
+      "type": "expense",
+      "category": "utilities",
+      "amount": 195,
+      "frequency": "monthly",
+      "dueDay": 18,
+      "autopay": true,
+      "active": true,
+      "notes": "Power & heating bill",
+      "paidOccurrences": [],
+      "monthlyOverrides": {
+        "2027-01": {
+          "amount": 245,
+          "notes": "Peak winter heating estimate"
+        }
+      }
+    },
+    {
+      "id": "sub-streaming",
+      "name": "Streaming & Cloud Storage",
+      "type": "expense",
+      "category": "subscriptions",
+      "amount": 48,
+      "frequency": "monthly",
+      "dueDay": 20,
+      "autopay": true,
+      "active": true,
+      "notes": "Music, video & backup bundle",
+      "paidOccurrences": []
+    },
+    {
+      "id": "util-water",
+      "name": "Water, Sewer & Trash",
+      "type": "expense",
+      "category": "utilities",
+      "amount": 85,
+      "frequency": "monthly",
+      "dueDay": 22,
+      "autopay": false,
+      "active": true,
+      "notes": "Municipal utility billing",
+      "paidOccurrences": []
+    },
+    {
+      "id": "util-internet",
+      "name": "Fiber Internet",
+      "type": "expense",
+      "category": "utilities",
+      "amount": 75,
+      "frequency": "monthly",
+      "dueDay": 25,
+      "autopay": true,
+      "active": true,
+      "notes": "Home broadband",
+      "paidOccurrences": []
+    },
+    {
+      "id": "auto-insurance",
+      "name": "Auto & Home Insurance",
+      "type": "expense",
+      "category": "insurance",
+      "amount": 240,
+      "frequency": "monthly",
+      "dueDay": 27,
+      "autopay": true,
+      "active": true,
+      "notes": "Bundled policy premium",
+      "paidOccurrences": []
+    },
+    {
+      "id": "hoa-quarterly-reserve",
+      "name": "HOA Quarterly Reserve Assessment",
+      "type": "expense",
+      "category": "hoa",
+      "amount": 350,
+      "frequency": "quarterly",
+      "dueDay": 10,
+      "anchorDate": "2027-01-10",
+      "autopay": false,
+      "active": true,
+      "notes": "Quarterly special reserve fee (Jan, Apr, Jul, Oct)",
+      "paidOccurrences": []
+    },
+    {
+      "id": "other-home-maintenance",
+      "name": "Annual HVAC Tune-Up",
+      "type": "expense",
+      "category": "other",
+      "amount": 150,
+      "frequency": "one_time",
+      "dueDay": 28,
+      "anchorDate": "2026-12-28",
+      "autopay": false,
+      "active": true,
+      "notes": "Scheduled winter furnace service",
+      "paidOccurrences": []
+    },
+    {
+      "id": "income-paycheck-1",
+      "name": "Paycheck / Direct Deposit (1st)",
+      "type": "income",
+      "category": "income",
+      "amount": 3200,
+      "frequency": "monthly",
+      "dueDay": 1,
+      "autopay": true,
+      "active": true,
+      "notes": "Scheduled payroll deposit",
+      "paidOccurrences": [
+        "2026-12-01"
+      ]
+    },
+    {
+      "id": "income-paycheck-15",
+      "name": "Paycheck / Direct Deposit (15th)",
+      "type": "income",
+      "category": "income",
+      "amount": 3200,
+      "frequency": "monthly",
+      "dueDay": 15,
+      "autopay": true,
+      "active": true,
+      "notes": "Scheduled payroll deposit",
+      "paidOccurrences": []
+    }
+  ]
+}
