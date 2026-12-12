@@ -1,6 +1,7 @@
 .git
 node_modules
 tests
+docs
 README.md
 data/ledger.json
 data/*.tmp

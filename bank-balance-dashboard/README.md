@@ -2,6 +2,8 @@
 
 A private, self-hosted checking account planner that tracks upcoming bills (credit cards, home/mortgage payments, HOA dues, utilities, insurance, auto, subscriptions) alongside scheduled deposits so you always know **how much money must stay in your checking account** and **when cash dips occur**.
 
+![Checking Balance Planner Dashboard](docs/dashboard-screenshot.png)
+
 ---
 
 ## Contents
