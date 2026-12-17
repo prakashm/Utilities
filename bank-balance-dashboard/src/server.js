@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStarterState, CATEGORY_META, FREQUENCY_META } from './shared/cashflow.js';
+import { BUDGET_CATEGORY_META, createDefaultBudgetPlan } from './shared/budgets.js';
 import {
   InvalidPasswordError,
   decryptLedger,
@@ -111,6 +112,79 @@ function sanitizeItem(raw) {
   };
 }
 
+function sanitizeBudgetMonthlyData(rawData) {
+  if (!rawData || typeof rawData !== 'object') return {};
+  const result = {};
+  for (const [monthKey, val] of Object.entries(rawData)) {
+    if (!/^\d{4}-\d{2}$/.test(monthKey) || !val || typeof val !== 'object') continue;
+    const entry = {};
+    if (val.plannedAmount != null && Number.isFinite(Number(val.plannedAmount))) {
+      entry.plannedAmount = Math.max(0, Math.round((Number(val.plannedAmount) + Number.EPSILON) * 100) / 100);
+    }
+    if (val.actualAmount != null && Number.isFinite(Number(val.actualAmount))) {
+      entry.actualAmount = Math.max(0, Math.round((Number(val.actualAmount) + Number.EPSILON) * 100) / 100);
+    }
+    if (typeof val.notes === 'string') {
+      entry.notes = val.notes.slice(0, 400);
+    }
+    if (Object.keys(entry).length > 0) {
+      result[monthKey] = entry;
+    }
+  }
+  return result;
+}
+
+function sanitizeBudgetPlan(rawPlan) {
+  if (rawPlan === undefined) {
+    return createDefaultBudgetPlan();
+  }
+  const plan = rawPlan && typeof rawPlan === 'object' ? rawPlan : {};
+  const monthlyIncomeTarget = Math.max(
+    0,
+    Math.round(((Number(plan.monthlyIncomeTarget) || 0) + Number.EPSILON) * 100) / 100
+  );
+
+  const monthlyIncomeTargets = {};
+  if (plan.monthlyIncomeTargets && typeof plan.monthlyIncomeTargets === 'object') {
+    for (const [monthKey, val] of Object.entries(plan.monthlyIncomeTargets)) {
+      if (!/^\d{4}-\d{2}$/.test(monthKey) || !Number.isFinite(Number(val))) continue;
+      monthlyIncomeTargets[monthKey] = Math.max(0, Math.round((Number(val) + Number.EPSILON) * 100) / 100);
+    }
+  }
+
+  const items = Array.isArray(plan.items)
+    ? plan.items
+        .map((raw) => {
+          if (!raw || typeof raw !== 'object') return null;
+          const id =
+            String(raw.id || '').trim() || `bud-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          const name = String(raw.name || 'Untitled Budget').trim().slice(0, 120);
+          const category = BUDGET_CATEGORY_META[raw.category] ? raw.category : 'other';
+          const plannedAmount = Math.max(
+            0,
+            Math.round(((Number(raw.plannedAmount) || 0) + Number.EPSILON) * 100) / 100
+          );
+          const monthlyData = sanitizeBudgetMonthlyData(raw.monthlyData);
+          return {
+            id,
+            name,
+            category,
+            plannedAmount,
+            active: raw.active !== false,
+            notes: String(raw.notes || '').slice(0, 400),
+            ...(Object.keys(monthlyData).length > 0 ? { monthlyData } : {}),
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+  return {
+    monthlyIncomeTarget,
+    monthlyIncomeTargets,
+    items,
+  };
+}
+
 export function sanitizeState(raw) {
   const input = raw && typeof raw === 'object' ? raw : {};
   const items = Array.isArray(input.items) ? input.items.map(sanitizeItem).filter(Boolean) : [];
@@ -121,6 +195,7 @@ export function sanitizeState(raw) {
     isDemoData: Boolean(input.isDemoData),
     updatedAt: new Date().toISOString(),
     monthlySnapshots: sanitizeMonthlySnapshots(input.monthlySnapshots),
+    monthlyBudgetPlan: sanitizeBudgetPlan(input.monthlyBudgetPlan),
     items,
   };
 }
@@ -432,9 +507,10 @@ export function createAppServer({ dataFilePath = DEFAULT_DATA_FILE, demoSeedFile
                 checkingBalance: 0,
                 safetyBuffer: 500,
                 isDemoData: false,
+                monthlyBudgetPlan: { monthlyIncomeTarget: 0, monthlyIncomeTargets: {}, items: [] },
                 items: [],
               })
-            : createStarterState();
+            : sanitizeState(createStarterState());
         await persistLedgerState(nextState);
         return sendJson(res, 200, nextState);
       }

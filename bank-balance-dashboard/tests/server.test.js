@@ -47,6 +47,10 @@ test('server serves starter state, persists updates, resets, and serves static a
     cc11.monthlyOverrides = {
       '2027-01': { amount: 1450, dueDay: 12, notes: 'Jan statement' },
     };
+    assert.ok(starter.monthlyBudgetPlan.items.some((b) => b.category === 'grocery'));
+    starter.monthlyBudgetPlan.items[0].monthlyData = {
+      '2026-12': { plannedAmount: 2200, actualAmount: 2150 },
+    };
     const putRes = await fetch(`${ctx.baseUrl}/api/state`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -57,10 +61,12 @@ test('server serves starter state, persists updates, resets, and serves static a
     assert.equal(saved.checkingBalance, 7250);
     assert.equal(saved.monthlySnapshots['2027-01'].checkingBalance, 8100);
     assert.equal(saved.items.find((i) => i.id === 'cc-11th').monthlyOverrides['2027-01'].amount, 1450);
+    assert.equal(saved.monthlyBudgetPlan.items[0].monthlyData['2026-12'].actualAmount, 2150);
 
     const diskRaw = JSON.parse(await fs.readFile(ctx.dataFilePath, 'utf8'));
     assert.equal(diskRaw.checkingBalance, 7250);
     assert.equal(diskRaw.monthlySnapshots['2027-01'].safetyBuffer, 1200);
+    assert.equal(diskRaw.monthlyBudgetPlan.items[0].monthlyData['2026-12'].plannedAmount, 2200);
 
     // POST reset blank
     const blankRes = await fetch(`${ctx.baseUrl}/api/reset`, {
@@ -71,6 +77,7 @@ test('server serves starter state, persists updates, resets, and serves static a
     assert.equal(blankRes.status, 200);
     const blank = await blankRes.json();
     assert.equal(blank.items.length, 0);
+    assert.equal(blank.monthlyBudgetPlan.items.length, 0);
     assert.equal(blank.checkingBalance, 0);
 
     // Static assets
@@ -81,6 +88,9 @@ test('server serves starter state, persists updates, resets, and serves static a
 
     const sharedRes = await fetch(`${ctx.baseUrl}/shared/cashflow.js`);
     assert.equal(sharedRes.status, 200);
+
+    const budgetsSharedRes = await fetch(`${ctx.baseUrl}/shared/budgets.js`);
+    assert.equal(budgetsSharedRes.status, 200);
   } finally {
     await ctx.close();
   }

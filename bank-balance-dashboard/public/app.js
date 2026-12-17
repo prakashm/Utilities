@@ -15,6 +15,12 @@ import {
   toDateKey,
   toMonthKey,
 } from '/shared/cashflow.js';
+import {
+  BUDGET_CATEGORY_META,
+  PREDEFINED_BUDGET_TEMPLATES,
+  computeMonthlyBudgetMetrics,
+  createDefaultBudgetPlan,
+} from '/shared/budgets.js';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -33,6 +39,9 @@ const ui = {
   calendarMonth: null,
   autoAdjustBalance: true,
   modalEditScope: 'month',
+  budgetMonthKey: toMonthKey(getTodayDateKey()),
+  budgetCategoryFilter: 'all',
+  budgetSearchQuery: '',
 };
 
 let appState = null;
@@ -204,9 +213,13 @@ function scheduleSave(immediate = false) {
 function populateCategorySelects() {
   const filterSelect = document.getElementById('categoryFilterSelect');
   const modalSelect = document.getElementById('itemCategoryField');
+  const budgetFilter = document.getElementById('budgetCategoryFilter');
+  const budgetModalSelect = document.getElementById('budgetCategoryField');
 
   filterSelect.innerHTML = '<option value="all">All Categories</option>';
   modalSelect.innerHTML = '';
+  budgetFilter.innerHTML = '<option value="all">All Budget Categories</option>';
+  budgetModalSelect.innerHTML = '';
 
   for (const [key, meta] of Object.entries(CATEGORY_META)) {
     const opt1 = document.createElement('option');
@@ -218,6 +231,18 @@ function populateCategorySelects() {
     opt2.value = key;
     opt2.textContent = meta.label;
     modalSelect.appendChild(opt2);
+  }
+
+  for (const [key, meta] of Object.entries(BUDGET_CATEGORY_META)) {
+    const bOpt1 = document.createElement('option');
+    bOpt1.value = key;
+    bOpt1.textContent = meta.label;
+    budgetFilter.appendChild(bOpt1);
+
+    const bOpt2 = document.createElement('option');
+    bOpt2.value = key;
+    bOpt2.textContent = meta.label;
+    budgetModalSelect.appendChild(bOpt2);
   }
 }
 
@@ -262,6 +287,7 @@ function saveCurrentBalanceForSelectedMonth(nextBalance, nextBuffer) {
 function selectMonth(monthKey) {
   if (!/^\d{4}-\d{2}$/.test(monthKey)) return;
   ui.selectedMonthKey = monthKey;
+  ui.budgetMonthKey = monthKey;
   const { year, month } = parseMonthKey(monthKey);
   ui.calendarYear = year;
   ui.calendarMonth = month;
@@ -845,7 +871,183 @@ function renderRulesTable() {
     .join('');
 }
 
-function renderAll({ skipScheduleTable = false } = {}) {
+function ensureBudgetPlan() {
+  if (!appState.monthlyBudgetPlan || typeof appState.monthlyBudgetPlan !== 'object') {
+    appState.monthlyBudgetPlan = createDefaultBudgetPlan();
+  }
+  if (!Array.isArray(appState.monthlyBudgetPlan.items)) {
+    appState.monthlyBudgetPlan.items = [];
+  }
+  if (!appState.monthlyBudgetPlan.monthlyIncomeTargets || typeof appState.monthlyBudgetPlan.monthlyIncomeTargets !== 'object') {
+    appState.monthlyBudgetPlan.monthlyIncomeTargets = {};
+  }
+  return appState.monthlyBudgetPlan;
+}
+
+function renderBudgets({ skipBudgetTable = false } = {}) {
+  const plan = ensureBudgetPlan();
+  const monthKey = ui.budgetMonthKey;
+  document.getElementById('budgetMonthInput').value = monthKey;
+
+  const bm = computeMonthlyBudgetMetrics(plan, monthKey);
+
+  const incomeInput = document.getElementById('budgetIncomeTargetInput');
+  if (document.activeElement !== incomeInput) {
+    incomeInput.value = bm.incomeTarget;
+  }
+  document.getElementById('budgetAllocationSub').textContent = `${bm.allocationPct}% of income planned`;
+  document.getElementById('budgetTotalPlanned').textContent = formatCurrency(bm.totalPlanned);
+
+  const unallocEl = document.getElementById('budgetUnallocatedSub');
+  unallocEl.textContent =
+    bm.unallocatedIncome >= 0
+      ? `${formatCurrency(bm.unallocatedIncome)} unallocated`
+      : `Over income target by ${formatCurrency(Math.abs(bm.unallocatedIncome))}`;
+  unallocEl.className = `kpi-sub ${bm.unallocatedIncome < 0 ? 'negative' : ''}`;
+
+  document.getElementById('budgetTotalActual').textContent = formatCurrency(bm.totalActual);
+  const overallBar = document.getElementById('budgetOverallBar');
+  overallBar.style.width = `${Math.min(100, bm.overallPctUsed)}%`;
+  overallBar.className = `progress-fill ${bm.overallPctUsed > 100 ? 'danger' : bm.overallPctUsed >= 85 ? 'warning' : ''}`;
+
+  const remEl = document.getElementById('budgetTotalRemaining');
+  remEl.textContent = formatCurrency(bm.totalRemaining);
+  remEl.className = `kpi-value ${bm.totalRemaining < 0 ? 'negative' : 'positive'}`;
+  document.getElementById('budgetOverallPctSub').textContent = `${bm.overallPctUsed}% of planned budget used`;
+
+  // Category visual bars
+  const barsEl = document.getElementById('budgetCategoryBars');
+  barsEl.innerHTML = bm.categoryBreakdown
+    .map((c) => {
+      const fillClass = c.pctUsed > 100 ? 'danger' : c.pctUsed >= 85 ? 'warning' : '';
+      return `
+        <div class="budget-cat-card">
+          <div class="budget-cat-top">
+            <span class="category-name"><i class="cat-dot" style="background:${c.color}"></i>${escapeHtml(c.label)}</span>
+            <strong>${c.pctUsed}%</strong>
+          </div>
+          <div class="budget-cat-nums">
+            ${formatCurrency(c.actual)} / ${formatCurrency(c.planned)}
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${fillClass}" style="width:${Math.min(100, c.pctUsed)}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  if (skipBudgetTable) return;
+
+  const tbody = document.getElementById('budgetTableBody');
+  const emptyState = document.getElementById('budgetEmptyState');
+  const query = ui.budgetSearchQuery.trim().toLowerCase();
+
+  const filtered = bm.items.filter((item) => {
+    if (ui.budgetCategoryFilter !== 'all' && item.category !== ui.budgetCategoryFilter) return false;
+    if (query) {
+      const catLabel = BUDGET_CATEGORY_META[item.category]?.label || '';
+      const hay = `${item.name} ${item.notes} ${catLabel}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = '';
+    emptyState.classList.remove('hidden');
+    return;
+  }
+
+  emptyState.classList.add('hidden');
+  tbody.innerHTML = filtered
+    .map((item) => {
+      const catMeta = BUDGET_CATEGORY_META[item.category] || BUDGET_CATEGORY_META.other;
+      const statusBadge =
+        item.status === 'paused'
+          ? '<span class="badge-mini">Paused</span>'
+          : item.status === 'over'
+          ? `<span class="badge-mini overdue">Over ${formatCurrency(Math.abs(item.remaining))}</span>`
+          : item.status === 'near'
+          ? `<span class="badge-mini month-ov">${item.pctUsed}% Used</span>`
+          : `<span class="badge-mini saved">${item.pctUsed}% Used</span>`;
+
+      const remClass = item.remaining < 0 ? 'negative' : 'positive';
+
+      return `
+        <tr data-budget-id="${escapeHtml(item.id)}" class="${!item.active ? 'is-paid' : ''}">
+          <td>
+            <input type="checkbox" data-budget-action="toggle-active" ${item.active ? 'checked' : ''} aria-label="Toggle active for ${escapeHtml(item.name)}" />
+          </td>
+          <td>
+            <div class="bill-title-wrap">
+              <div class="bill-name-row">
+                <span class="bill-name">${escapeHtml(item.name)}</span>
+                ${item.isMonthPlannedOverride ? `<span class="badge-mini month-ov">Edited ${escapeHtml(formatMonthLabel(monthKey, true))}</span>` : ''}
+              </div>
+              ${item.notes ? `<span class="bill-notes">${escapeHtml(item.notes)}</span>` : ''}
+            </div>
+          </td>
+          <td>
+            <span class="cat-badge"><i class="cat-dot" style="background:${catMeta.color}"></i>${escapeHtml(catMeta.label)}</span>
+          </td>
+          <td class="num-col">
+            <div class="inline-amount-cell">
+              ${item.isMonthPlannedOverride ? `<button type="button" class="reset-inline-btn" data-budget-action="reset-month-planned" title="Revert planned budget to default (${formatCurrency(item.defaultPlannedAmount)})">↺</button>` : ''}
+              <div class="inline-amount-wrap">
+                <span>$</span>
+                <input class="inline-amount-input" type="number" step="0.01" min="0" value="${item.plannedAmount}" data-budget-action="inline-planned" aria-label="Planned amount for ${escapeHtml(item.name)}" />
+              </div>
+            </div>
+          </td>
+          <td class="num-col">
+            <div class="inline-amount-wrap">
+              <span>$</span>
+              <input class="inline-amount-input" type="number" step="0.01" min="0" value="${item.actualAmount}" data-budget-action="inline-actual" aria-label="Actual spent for ${escapeHtml(item.name)}" />
+            </div>
+          </td>
+          <td class="num-col ${remClass}"><strong>${formatCurrency(item.remaining)}</strong></td>
+          <td>${statusBadge}</td>
+          <td class="actions-col">
+            <button type="button" class="btn btn-sm btn-ghost" data-budget-action="edit-budget">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger-outline" data-budget-action="delete-budget">Delete</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function openBudgetModal(item = null) {
+  const dialog = document.getElementById('budgetModal');
+  const form = document.getElementById('budgetForm');
+  form.reset();
+
+  const deleteBtn = document.getElementById('deleteBudgetModalBtn');
+  document.getElementById('budgetQuickTemplates').classList.toggle('hidden', Boolean(item));
+
+  if (item) {
+    document.getElementById('budgetModalTitle').textContent = 'Edit Budget Item';
+    document.getElementById('budgetItemIdField').value = item.id;
+    document.getElementById('budgetNameField').value = item.name;
+    document.getElementById('budgetCategoryField').value = item.category;
+    document.getElementById('budgetPlannedField').value = item.plannedAmount;
+    document.getElementById('budgetNotesField').value = item.notes || '';
+    document.getElementById('budgetActiveField').checked = item.active !== false;
+    deleteBtn.classList.remove('hidden');
+  } else {
+    document.getElementById('budgetModalTitle').textContent = 'Add Monthly Budget Item';
+    document.getElementById('budgetItemIdField').value = '';
+    document.getElementById('budgetCategoryField').value = 'grocery';
+    document.getElementById('budgetPlannedField').value = 500;
+    document.getElementById('budgetActiveField').checked = true;
+    deleteBtn.classList.add('hidden');
+  }
+
+  dialog.showModal();
+}
+
+function renderAll({ skipScheduleTable = false, skipBudgetTable = false } = {}) {
   const todayKey = getTodayDateKey();
   const monthCtx = getSelectedMonthContext();
   const metrics = computeDashboardMetrics(
@@ -865,6 +1067,7 @@ function renderAll({ skipScheduleTable = false } = {}) {
   }
   renderCalendar(metrics);
   renderRulesTable();
+  renderBudgets({ skipBudgetTable });
 }
 
 function toggleOccurrencePaid(itemId, dateKey) {
@@ -1629,6 +1832,242 @@ function wireEvents() {
     updateVaultButtons();
     renderAll();
     setSaveStatus('Saved (Unencrypted)');
+  });
+
+  // Monthly Budgets (Planning Only) controls
+  document.getElementById('budgetMonthInput').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    ui.budgetMonthKey = e.target.value;
+    renderBudgets();
+  });
+
+  document.getElementById('budgetPrevMonthBtn').addEventListener('click', () => {
+    ui.budgetMonthKey = shiftMonthKey(ui.budgetMonthKey, -1);
+    renderBudgets();
+  });
+
+  document.getElementById('budgetNextMonthBtn').addEventListener('click', () => {
+    ui.budgetMonthKey = shiftMonthKey(ui.budgetMonthKey, 1);
+    renderBudgets();
+  });
+
+  document.getElementById('budgetIncomeTargetInput').addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    if (!Number.isFinite(val) || val < 0) return;
+    const plan = ensureBudgetPlan();
+    plan.monthlyIncomeTargets[ui.budgetMonthKey] = roundCurrency(val);
+    if (ui.budgetMonthKey === toMonthKey(getTodayDateKey())) {
+      plan.monthlyIncomeTarget = roundCurrency(val);
+    }
+    renderBudgets({ skipBudgetTable: true });
+    scheduleSave();
+  });
+
+  document.getElementById('budgetCategoryFilter').addEventListener('change', (e) => {
+    ui.budgetCategoryFilter = e.target.value;
+    renderBudgets();
+  });
+
+  document.getElementById('budgetSearchInput').addEventListener('input', (e) => {
+    ui.budgetSearchQuery = e.target.value;
+    renderBudgets();
+  });
+
+  document.getElementById('loadPredefinedBudgetsBtn').addEventListener('click', () => {
+    const plan = ensureBudgetPlan();
+    const existingIds = new Set(plan.items.map((i) => i.id));
+    let added = 0;
+    for (const tpl of PREDEFINED_BUDGET_TEMPLATES) {
+      if (existingIds.has(tpl.id)) continue;
+      plan.items.push({
+        id: tpl.id,
+        name: tpl.name,
+        category: tpl.category,
+        plannedAmount: tpl.plannedAmount,
+        active: true,
+        notes: tpl.notes,
+        monthlyData: {},
+      });
+      added += 1;
+    }
+    if (plan.monthlyIncomeTarget === 0) {
+      plan.monthlyIncomeTarget = 6400;
+    }
+    renderBudgets();
+    if (added > 0) {
+      scheduleSave(true);
+    } else {
+      setSaveStatus('All predefined budgets already loaded');
+    }
+  });
+
+  document.getElementById('copyPrevBudgetBtn').addEventListener('click', () => {
+    const plan = ensureBudgetPlan();
+    const targetMonth = ui.budgetMonthKey;
+    const prevMonth = shiftMonthKey(targetMonth, -1);
+    let copied = 0;
+
+    if (plan.monthlyIncomeTargets?.[prevMonth] != null) {
+      plan.monthlyIncomeTargets[targetMonth] = plan.monthlyIncomeTargets[prevMonth];
+      copied += 1;
+    }
+
+    for (const item of plan.items) {
+      const prevData = item.monthlyData?.[prevMonth];
+      if (!prevData || prevData.plannedAmount == null) continue;
+      if (!item.monthlyData) item.monthlyData = {};
+      item.monthlyData[targetMonth] = {
+        ...(item.monthlyData[targetMonth] || {}),
+        plannedAmount: prevData.plannedAmount,
+        ...(typeof prevData.notes === 'string' ? { notes: prevData.notes } : {}),
+      };
+      copied += 1;
+    }
+
+    renderBudgets();
+    if (copied > 0) {
+      scheduleSave(true);
+    } else {
+      setSaveStatus(`No custom planned budgets in ${formatMonthLabel(prevMonth, true)}`);
+    }
+  });
+
+  document.getElementById('resetBudgetActualsBtn').addEventListener('click', () => {
+    const plan = ensureBudgetPlan();
+    const monthKey = ui.budgetMonthKey;
+    for (const item of plan.items) {
+      if (item.monthlyData?.[monthKey]) {
+        delete item.monthlyData[monthKey].actualAmount;
+        if (Object.keys(item.monthlyData[monthKey]).length === 0) {
+          delete item.monthlyData[monthKey];
+        }
+      }
+    }
+    renderBudgets();
+    scheduleSave(true);
+  });
+
+  const budgetBody = document.getElementById('budgetTableBody');
+  budgetBody.addEventListener('click', (e) => {
+    const row = e.target.closest('tr[data-budget-id]');
+    if (!row) return;
+    const budgetId = row.dataset.budgetId;
+    const actionBtn = e.target.closest('[data-budget-action]');
+    if (!actionBtn) return;
+
+    const plan = ensureBudgetPlan();
+    const item = plan.items.find((i) => i.id === budgetId);
+    if (!item) return;
+    const action = actionBtn.dataset.budgetAction;
+
+    if (action === 'edit-budget') {
+      openBudgetModal(item);
+    } else if (action === 'delete-budget') {
+      plan.items = plan.items.filter((i) => i.id !== budgetId);
+      renderBudgets();
+      scheduleSave(true);
+    } else if (action === 'reset-month-planned') {
+      if (item.monthlyData?.[ui.budgetMonthKey]) {
+        delete item.monthlyData[ui.budgetMonthKey].plannedAmount;
+        if (Object.keys(item.monthlyData[ui.budgetMonthKey]).length === 0) {
+          delete item.monthlyData[ui.budgetMonthKey];
+        }
+      }
+      renderBudgets();
+      scheduleSave(true);
+    }
+  });
+
+  budgetBody.addEventListener('change', (e) => {
+    const action = e.target.dataset.budgetAction;
+    if (!action) return;
+    const row = e.target.closest('tr[data-budget-id]');
+    const item = ensureBudgetPlan().items.find((i) => i.id === row?.dataset.budgetId);
+    if (!item) return;
+
+    if (action === 'toggle-active') {
+      item.active = e.target.checked;
+      renderBudgets();
+      scheduleSave(true);
+    } else if (action === 'inline-planned' || action === 'inline-actual') {
+      renderBudgets();
+    }
+  });
+
+  budgetBody.addEventListener('input', (e) => {
+    const action = e.target.dataset.budgetAction;
+    if (action !== 'inline-planned' && action !== 'inline-actual') return;
+    const row = e.target.closest('tr[data-budget-id]');
+    const item = ensureBudgetPlan().items.find((i) => i.id === row?.dataset.budgetId);
+    const nextVal = Number(e.target.value);
+    if (!item || !Number.isFinite(nextVal) || nextVal < 0) return;
+
+    if (!item.monthlyData) item.monthlyData = {};
+    const monthKey = ui.budgetMonthKey;
+    const current = item.monthlyData[monthKey] || {};
+    if (action === 'inline-planned') {
+      item.monthlyData[monthKey] = { ...current, plannedAmount: roundCurrency(nextVal) };
+    } else {
+      item.monthlyData[monthKey] = { ...current, actualAmount: roundCurrency(nextVal) };
+    }
+    renderBudgets({ skipBudgetTable: true });
+    scheduleSave();
+  });
+
+  // Budget Modal
+  document.getElementById('addBudgetItemBtn').addEventListener('click', () => openBudgetModal(null));
+  document.getElementById('closeBudgetModalBtn').addEventListener('click', () => document.getElementById('budgetModal').close());
+  document.getElementById('cancelBudgetModalBtn').addEventListener('click', () => document.getElementById('budgetModal').close());
+
+  document.querySelectorAll('[data-budget-template]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.budgetTemplate;
+      const tpl = PREDEFINED_BUDGET_TEMPLATES.find((t) => t.category === cat);
+      if (!tpl) return;
+      document.getElementById('budgetNameField').value = tpl.name;
+      document.getElementById('budgetCategoryField').value = tpl.category;
+      document.getElementById('budgetPlannedField').value = tpl.plannedAmount;
+      document.getElementById('budgetNotesField').value = tpl.notes;
+    });
+  });
+
+  document.getElementById('deleteBudgetModalBtn').addEventListener('click', () => {
+    const id = document.getElementById('budgetItemIdField').value;
+    if (!id) return;
+    const plan = ensureBudgetPlan();
+    plan.items = plan.items.filter((i) => i.id !== id);
+    document.getElementById('budgetModal').close();
+    renderBudgets();
+    scheduleSave(true);
+  });
+
+  document.getElementById('budgetForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const plan = ensureBudgetPlan();
+    const existingId = document.getElementById('budgetItemIdField').value.trim();
+    const payload = {
+      id: existingId || `bud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: document.getElementById('budgetNameField').value.trim(),
+      category: document.getElementById('budgetCategoryField').value,
+      plannedAmount: roundCurrency(Number(document.getElementById('budgetPlannedField').value) || 0),
+      notes: document.getElementById('budgetNotesField').value.trim(),
+      active: document.getElementById('budgetActiveField').checked,
+    };
+
+    if (existingId) {
+      const idx = plan.items.findIndex((i) => i.id === existingId);
+      if (idx >= 0) {
+        payload.monthlyData = plan.items[idx].monthlyData || {};
+        plan.items[idx] = payload;
+      }
+    } else {
+      payload.monthlyData = {};
+      plan.items.push(payload);
+    }
+
+    document.getElementById('budgetModal').close();
+    renderBudgets();
+    scheduleSave(true);
   });
 
   // Theme toggle

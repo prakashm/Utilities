@@ -220,6 +220,7 @@
           <button type="button" class="tab-btn active" data-tab="schedule" role="tab" aria-selected="true">Upcoming Due Dates</button>
           <button type="button" class="tab-btn" data-tab="calendar" role="tab" aria-selected="false">Monthly Calendar</button>
           <button type="button" class="tab-btn" data-tab="rules" role="tab" aria-selected="false">All Recurring Rules</button>
+          <button type="button" class="tab-btn" data-tab="budgets" role="tab" aria-selected="false">Monthly Budgets (Planning)</button>
         </div>
 
         <div class="toolbar-controls">
@@ -314,6 +315,87 @@
           </table>
           <div id="rulesEmptyState" class="empty-state hidden">
             No bills or deposits configured yet. Click "+ Add Bill / Deposit" to add your first item.
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: MONTHLY BUDGETS (PLANNING ONLY) -->
+      <div id="tab-budgets" class="tab-panel">
+        <div class="budget-isolation-banner">
+          <div>
+            <strong>Planning Only (Isolated):</strong> Monthly budgets below (Mortgage, Utilities, HOA, Food, Groceries, Gas, etc.) are strictly for personal planning and are <strong>not</strong> included in your Checking Balance, Required Fund, or Cashflow Projections.
+          </div>
+          <div class="budget-month-controls">
+            <button id="budgetPrevMonthBtn" class="btn btn-sm btn-ghost" type="button" title="Previous budget month">◀</button>
+            <input id="budgetMonthInput" type="month" aria-label="Budget planning month" />
+            <button id="budgetNextMonthBtn" class="btn btn-sm btn-ghost" type="button" title="Next budget month">▶</button>
+          </div>
+        </div>
+
+        <div class="budget-kpi-grid">
+          <div class="budget-kpi-card">
+            <span class="kpi-label">Monthly Income Target (Ref)</span>
+            <div class="currency-input-wrap compact">
+              <span class="currency-prefix">$</span>
+              <input id="budgetIncomeTargetInput" type="number" min="0" step="50" inputmode="decimal" />
+            </div>
+            <span id="budgetAllocationSub" class="kpi-sub">0% allocated</span>
+          </div>
+
+          <div class="budget-kpi-card">
+            <span class="kpi-label">Total Planned Budget</span>
+            <strong id="budgetTotalPlanned" class="kpi-value">$0.00</strong>
+            <span id="budgetUnallocatedSub" class="kpi-sub">$0.00 unallocated</span>
+          </div>
+
+          <div class="budget-kpi-card">
+            <span class="kpi-label">Actual Tracked Spend</span>
+            <strong id="budgetTotalActual" class="kpi-value">$0.00</strong>
+            <div class="progress-track"><div id="budgetOverallBar" class="progress-fill"></div></div>
+          </div>
+
+          <div class="budget-kpi-card">
+            <span class="kpi-label">Remaining Budget</span>
+            <strong id="budgetTotalRemaining" class="kpi-value">$0.00</strong>
+            <span id="budgetOverallPctSub" class="kpi-sub">0% of plan used</span>
+          </div>
+        </div>
+
+        <div class="budget-toolbar-row">
+          <div class="filter-right">
+            <select id="budgetCategoryFilter" aria-label="Filter budget categories">
+              <option value="all">All Budget Categories</option>
+            </select>
+            <input id="budgetSearchInput" type="search" placeholder="Search budgets (e.g. grocery, gas, HOA)..." aria-label="Search budgets" />
+          </div>
+          <div class="rules-actions">
+            <button id="copyPrevBudgetBtn" class="btn btn-sm btn-ghost" type="button">Copy Prev Month</button>
+            <button id="resetBudgetActualsBtn" class="btn btn-sm btn-ghost" type="button">Reset Actuals</button>
+            <button id="loadPredefinedBudgetsBtn" class="btn btn-sm btn-ghost" type="button">Load Predefined</button>
+            <button id="addBudgetItemBtn" class="btn btn-sm btn-primary" type="button">+ Add Budget Item</button>
+          </div>
+        </div>
+
+        <div id="budgetCategoryBars" class="budget-cat-grid"></div>
+
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Active</th>
+                <th>Budget Item</th>
+                <th>Category</th>
+                <th class="num-col">Planned ($)</th>
+                <th class="num-col">Actual Spent ($)</th>
+                <th class="num-col">Remaining</th>
+                <th>Status</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="budgetTableBody"></tbody>
+          </table>
+          <div id="budgetEmptyState" class="empty-state hidden">
+            No budget categories yet. Click "Load Predefined" to add Mortgage, Utilities, HOA, Food, Groceries, Gas &amp; more, or "+ Add Budget Item".
           </div>
         </div>
       </div>
@@ -475,6 +557,66 @@
         </form>
       </div>
     </div>
+  </dialog>
+
+  <!-- ADD / EDIT BUDGET ITEM MODAL -->
+  <dialog id="budgetModal" class="modal">
+    <form id="budgetForm" class="modal-card" method="dialog">
+      <div class="modal-header">
+        <h2 id="budgetModalTitle">Add Monthly Budget Item</h2>
+        <button id="closeBudgetModalBtn" type="button" class="btn btn-ghost icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="quick-templates" id="budgetQuickTemplates">
+        <span class="muted-label">Predefined:</span>
+        <button type="button" class="chip-btn" data-budget-template="mortgage">Mortgage</button>
+        <button type="button" class="chip-btn" data-budget-template="utilities">Utilities</button>
+        <button type="button" class="chip-btn" data-budget-template="hoa">HOA</button>
+        <button type="button" class="chip-btn" data-budget-template="grocery">Groceries</button>
+        <button type="button" class="chip-btn" data-budget-template="food">Food</button>
+        <button type="button" class="chip-btn" data-budget-template="gas">Gas</button>
+        <button type="button" class="chip-btn" data-budget-template="shopping">Shopping</button>
+      </div>
+
+      <input type="hidden" id="budgetItemIdField" />
+
+      <div class="form-grid">
+        <div class="form-field span-2">
+          <label for="budgetNameField">Budget Name</label>
+          <input id="budgetNameField" type="text" required maxlength="120" placeholder="e.g. Groceries, Gas &amp; Fuel, HOA Dues" />
+        </div>
+
+        <div class="form-field">
+          <label for="budgetCategoryField">Category</label>
+          <select id="budgetCategoryField" required></select>
+        </div>
+
+        <div class="form-field">
+          <label for="budgetPlannedField">Default Monthly Planned ($)</label>
+          <input id="budgetPlannedField" type="number" required min="0" step="0.01" placeholder="500.00" />
+        </div>
+
+        <div class="form-field span-2">
+          <label for="budgetNotesField">Notes (optional)</label>
+          <input id="budgetNotesField" type="text" maxlength="400" placeholder="e.g. Weekly grocery target ~$160" />
+        </div>
+
+        <div class="form-field checkbox-row span-2">
+          <label class="toggle-inline">
+            <input id="budgetActiveField" type="checkbox" checked />
+            <span>Include in monthly budget totals</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="deleteBudgetModalBtn" type="button" class="btn btn-danger-outline hidden">Delete</button>
+        <div class="modal-footer-right">
+          <button id="cancelBudgetModalBtn" type="button" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Budget</button>
+        </div>
+      </div>
+    </form>
   </dialog>
 
   <script type="module" src="/app.js"></script>
